@@ -28,8 +28,23 @@ local retryHint = "Recording kept. Press ⌃⌥⇧Space to transcribe it later."
 -- The values of kern.memorystatus_vm_pressure_level, which Activity Monitor shows as green, yellow and red.
 local pressure = { normal = 1, warning = 2 }
 
-local recorder, recording, stopping, discarding, transcriber
+local recorder, recording, stopping, discarding, transcriber, pausedSpotify
 local status = {}
+
+-- hs.spotify asks Spotify over AppleScript, which would open Spotify if it were closed.
+local function pauseSpotify()
+  pausedSpotify = hs.application.get("com.spotify.client") ~= nil and hs.spotify.isPlaying()
+  if pausedSpotify then
+    hs.spotify.pause()
+  end
+end
+
+local function resumeSpotify()
+  if pausedSpotify then
+    hs.spotify.play()
+  end
+  pausedSpotify = false
+end
 
 local function fail(message)
   hs.alert.show(message, 6)
@@ -309,6 +324,7 @@ end
 -- rec exits 0 by itself only when its trim reaches maxRecordingSeconds.
 local function onRecorderExit(exitCode)
   recorder = nil
+  resumeSpotify()
   endStatus()
   if discarding then
     os.remove(recording)
@@ -360,10 +376,12 @@ local function startRecording()
   recording = recordingsDir .. "/" .. os.date("%Y-%m-%d_%H-%M-%S") .. ".wav"
   stopping = false
   discarding = false
+  pauseSpotify()
   recorder = hs.task.new(rec, onRecorderExit,
     { "-q", "-c", "1", "-r", "16000", "-b", "16", recording, "trim", "0", tostring(maxRecordingSeconds) })
   if not recorder:start() then
     recorder = nil
+    resumeSpotify()
     return fail("Could not start recording. Install sox with: brew install sox")
   end
   startStatus("Recording…", function()
